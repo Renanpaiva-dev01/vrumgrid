@@ -8,7 +8,9 @@ import com.miaugrid.app.audio.Sound
 import com.miaugrid.app.di.AppContainer
 import com.miaugrid.core.ads.AdPlacement
 import com.miaugrid.core.ads.RewardedAdResult
+import com.miaugrid.app.ui.components.label
 import com.miaugrid.core.game.ActionOutcome
+import com.miaugrid.core.game.DriftPlan
 import com.miaugrid.core.game.GameAction
 import com.miaugrid.core.game.GameEvent
 import com.miaugrid.core.game.GameModeConfig
@@ -64,7 +66,11 @@ class GameViewModel(
 
     private var session: GameSession? = null
     private var contentVersion = 0
-    private var nextLevelId: String? = null
+    /** Fase infinita atual (modo clássico). */
+    private var level = 0
+    /** Movimento criado pelo último toque simples (desfeito se ele virar toque duplo). */
+    private var tapMove: com.miaugrid.core.game.Move? = null
+    private var tapPosition: Position? = null
     private var timerJob: Job? = null
     private var inForeground = true
     private var lastTick = 0L
@@ -87,12 +93,15 @@ class GameViewModel(
             val puzzle: Puzzle
             when (mode) {
                 GameModeId.CLASSIC -> {
-                    val repo = container.levels.await()
-                    val info = repo.level(key) ?: return fail("Fase não encontrada.")
-                    puzzle = repo.puzzle(key) ?: return fail("Fase não encontrada.")
-                    contentVersion = repo.contentVersion
-                    nextLevelId = repo.next(key)?.id
-                    _ui.update { it.copy(title = "Fase ${info.number}", subtitle = "${info.size}x${info.size}") }
+                    level = key.toIntOrNull()?.takeIf { it >= 1 } ?: return fail("Fase inválida.")
+                    val seed = container.endlessSeed()
+                    puzzle = container.endless.puzzle(seed, level)
+                    // Enquanto esta fase é jogada, a próxima já vai sendo gerada.
+                    container.endless.prefetch(seed, level + 1)
+                    contentVersion = ENDLESS_CONTENT_VERSION
+                    _ui.update {
+                        it.copy(title = "Fase $level", subtitle = "${puzzle.size}x${puzzle.size} · ${puzzle.difficulty.label()}")
+                    }
                 }
                 GameModeId.DAILY -> {
                     val day = key.toLongOrNull() ?: return fail("Desafio inválido.")
@@ -137,31 +146,44 @@ class GameViewModel(
     private suspend fun onNewGameStarted(state: GameState) {
         val today = LocalDate.now().toEpochDay()
         container.playerData.updateStats { StatsRules.onGameStarted(it, today) }
-        if (mode == GameModeId.CLASSIC) container.playerData.updateProgress { it.copy(lastPlayedLevelId = key) }
+        if (mode == GameModeId.CLASSIC) container.playerData.updateProgress { it.copy(lastPlayedLevelId = state.levelId) }
         container.analytics.track(AnalyticsEvent.LevelStarted(state.levelId))
         save(state)
     }
 
     // ---------------------------------------------------------------- toques
 
+    /**
+     * Toque simples, aplicado na hora (sem esperar para ver se vira toque duplo). Se o
+     * segundo toque vier, [onCellDoubleTap] desfaz este movimento antes de estacionar.
+     */
     fun onCellTap(position: Position) {
         val state = _ui.value
         if (!state.interactive) return
         val game = state.game ?: return
         _ui.update { it.copy(selected = position) }
         val useCarTool = state.settings.controlMode == ControlMode.TOOL_SELECT && state.tool == Tool.CAR
-        when {
-            position in game.cats -> if (useCarTool) dispatch(GameAction.RemoveCat(position))
+        val outcome = when {
+            position in game.cats -> if (useCarTool) dispatch(GameAction.RemoveCat(position)) else null
             useCarTool -> dispatch(GameAction.PlaceCat(position, autoMark = state.settings.autoMarkWithCar))
             else -> dispatch(GameAction.ToggleMark(position))
         }
+        tapMove = outcome?.takeIf { it.changed }?.state?.history?.lastOrNull()
+        tapPosition = position
     }
 
     /** Toque duplo: estaciona um carro (ou retira um carro do jogador). */
     fun onCellDoubleTap(position: Position) {
         val state = _ui.value
         if (!state.interactive) return
-        val game = state.game ?: return
+        // Com a ferramenta "carro", o primeiro toque já estacionou (ou retirou) o carro.
+        if (state.settings.controlMode == ControlMode.TOOL_SELECT && state.tool == Tool.CAR) return
+        val pending = tapMove
+        tapMove = null
+        if (pending != null && tapPosition == position && state.game?.history?.lastOrNull() === pending) {
+            dispatch(GameAction.Undo)
+        }
+        val game = _ui.value.game ?: return
         _ui.update { it.copy(selected = position) }
         if (position in game.cats) {
             dispatch(GameAction.RemoveCat(position))
@@ -334,9 +356,9 @@ class GameViewModel(
      */
     fun onLeave(navigate: () -> Unit) = leave(navigate)
 
-    fun onNextLevel(navigate: (levelId: String) -> Unit) {
-        val next = nextLevelId ?: return
-        leave { navigate(next) }
+    fun onNextLevel(navigate: (levelKey: String) -> Unit) {
+        if (mode != GameModeId.CLASSIC || level < 1) return
+        leave { navigate((level + 1).toString()) }
     }
 
     private fun leave(navigate: () -> Unit) {
@@ -395,10 +417,10 @@ class GameViewModel(
     private fun handleEvent(event: GameEvent, state: GameState) {
         when (event) {
             is GameEvent.CatPlaced -> {
-                container.soundPlayer.play(if (event.autoMarked.isEmpty()) Sound.PLACE else Sound.ENGINE)
+                container.soundPlayer.play(if (event.autoMarked.isEmpty()) Sound.PLACE else Sound.DRIFT)
                 haptic(HapticCue.LIGHT)
                 val drive = event.autoMarked.takeIf { it.isNotEmpty() }?.let {
-                    DriveAnimation(++eventCounter, event.position, it, _ui.value.settings.carSpeed.millisPerCell)
+                    DriveAnimation(++eventCounter, DriftPlan.build(event.position, state.size, it, _ui.value.settings.carSpeed.millisPerCell))
                 }
                 _ui.update { it.copy(pulse = PlacementPulse(++eventCounter, event.position), feedback = null, drive = drive ?: it.drive) }
             }
@@ -437,10 +459,10 @@ class GameViewModel(
             var note: String? = null
             when (mode) {
                 GameModeId.CLASSIC -> {
-                    val previous = container.playerData.progress.value.completed[state.levelId]
-                    newRecord = previous != null && state.elapsedMillis < previous.bestTimeMillis
+                    val previous = container.playerData.progress.value.bestTimeBySize[state.size]
+                    newRecord = previous != null && state.elapsedMillis < previous
                     container.playerData.updateProgress {
-                        ProgressRules.recordWin(it, state.levelId, state.elapsedMillis, state.mistakes)
+                        ProgressRules.recordEndlessWin(it, level, state.size, state.elapsedMillis)
                     }
                 }
                 GameModeId.DAILY -> {
@@ -460,13 +482,13 @@ class GameViewModel(
             container.playerData.clearSavedGame(mode)
             // Deixa o carrinho terminar o trajeto antes da comemoração.
             val drive = _ui.value.drive
-            if (drive != null) delay((drive.route.size * drive.millisPerCell + 250L).coerceAtMost(MAX_VICTORY_DELAY_MS))
+            if (drive != null) delay((drive.plan.totalMillis + 250L).coerceAtMost(MAX_VICTORY_DELAY_MS))
             container.soundPlayer.play(Sound.WIN)
             _ui.update {
                 it.copy(
                     hint = null,
                     overlay = Overlay.Victory(
-                        VictoryInfo(state.elapsedMillis, state.mistakes, newRecord, hasNextLevel = nextLevelId != null && mode == GameModeId.CLASSIC, note = note),
+                        VictoryInfo(state.elapsedMillis, state.mistakes, newRecord, hasNextLevel = mode == GameModeId.CLASSIC, note = note),
                     ),
                 )
             }
@@ -533,7 +555,9 @@ class GameViewModel(
         const val ARG_KEY = "key"
         private const val TICK_MS = 1_000L
         private const val PERIODIC_SAVE_MS = 15_000L
-        private const val MAX_VICTORY_DELAY_MS = 2_500L
+        private const val MAX_VICTORY_DELAY_MS = 3_000L
+        /** Partidas salvas da campanha antiga (versão 1) não valem no modo infinito. */
+        private const val ENDLESS_CONTENT_VERSION = 2
         /** Desafios diários são gerados pelo algoritmo; mudar o gerador exige mudar esta versão. */
         private const val DAILY_CONTENT_VERSION = 1
 

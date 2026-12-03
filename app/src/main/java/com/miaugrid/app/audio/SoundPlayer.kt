@@ -11,7 +11,7 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class Sound { MARK, PLACE, ENGINE, ERROR, WIN, LOSE, HINT }
+enum class Sound { MARK, PLACE, ENGINE, DRIFT, ERROR, WIN, LOSE, HINT }
 
 /**
  * Efeitos sonoros originais, sintetizados em tempo de execução (sem arquivos de áudio de
@@ -70,6 +70,7 @@ class SoundPlayer {
         Sound.MARK -> tone(durationMs = 35, from = 1400.0, to = 1200.0, volume = 0.25)
         Sound.PLACE -> concat(tone(45, 520.0, 610.0, 0.3, square = true), tone(70, 880.0, 880.0, 0.22))
         Sound.ENGINE -> engine(durationMs = 520, from = 70.0, to = 160.0, volume = 0.32)
+        Sound.DRIFT -> concat(engine(durationMs = 260, from = 90.0, to = 190.0, volume = 0.3), screech(durationMs = 620, volume = 0.22))
         Sound.ERROR -> tone(durationMs = 190, from = 220.0, to = 160.0, volume = 0.35, square = true)
         Sound.HINT -> concat(tone(70, 880.0, 880.0, 0.25), tone(110, 1175.0, 1175.0, 0.25))
         Sound.WIN -> concat(
@@ -89,6 +90,25 @@ class SoundPlayer {
             phase += 2 * PI * freq / SAMPLE_RATE
             val wave = if (square) (if (sin(phase) >= 0) 0.6 else -0.6) else sin(phase)
             (wave * envelope(i, n) * volume * Short.MAX_VALUE).toInt().toShort()
+        }
+    }
+
+    /**
+     * Cantada de pneu do drift: chiado agudo (ruído filtrado) que oscila de tom e some.
+     * O ruído usa semente fixa, então o som é sempre o mesmo.
+     */
+    private fun screech(durationMs: Int, volume: Double): ShortArray {
+        val n = SAMPLE_RATE * durationMs / 1000
+        val rnd = java.util.Random(7)
+        var phase = 0.0
+        var smooth = 0.0
+        return ShortArray(n) { i ->
+            val t = i.toDouble() / n
+            val freq = 1900.0 + 380.0 * sin(2 * PI * 7.0 * t)
+            phase += 2 * PI * freq / SAMPLE_RATE
+            smooth += (rnd.nextGaussian() - smooth) * 0.35
+            val wave = sin(phase) * 0.55 + smooth * 0.45
+            (wave * envelope(i, n) * volume * (1 - t * 0.6) * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
         }
     }
 

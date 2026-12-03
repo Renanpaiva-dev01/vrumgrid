@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -30,15 +31,20 @@ class GameFlowTest {
     private val puzzle = Levels.puzzle(1)
     private val n = puzzle.size
 
-    private fun waitFor(tag: String) = compose.waitUntil(5_000) {
+    private fun waitFor(tag: String) = compose.waitUntil(10_000) {
         compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** Espera o botão "Jogar" ficar habilitado (a fase é gerada em segundo plano). */
+    private fun clickPlay() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("play") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("play").performClick()
+    }
+
     private fun openLevel1() {
-        waitFor("home_title")
-        compose.onNodeWithTag("open_levels").performClick()
-        waitFor("level_1")
-        compose.onNodeWithTag("level_1").performClick()
+        clickPlay()
         waitFor("board")
         compose.onNodeWithTag("level_title").assertTextContains("Fase 1")
     }
@@ -47,8 +53,7 @@ class GameFlowTest {
 
     @Test
     fun iniciaPartidaPelaTelaInicial() {
-        waitFor("play")
-        compose.onNodeWithTag("play").performClick()
+        clickPlay()
         waitFor("board")
         board().assertIsDisplayed()
         compose.onNodeWithTag("lives").assertContentDescriptionContains("3 de 3 vidas")
@@ -59,8 +64,7 @@ class GameFlowTest {
         openLevel1()
         val wrong = Levels.wrongCells(puzzle).first()
         board().tapCell(wrong, n)
-        // O toque simples só é confirmado depois do intervalo de toque duplo.
-        compose.mainClock.advanceTimeBy(1_000)
+        // O toque simples vale na hora (não espera o intervalo de toque duplo).
         compose.waitForIdle()
         board().assertContentDescriptionContains("1 marcações", substring = true)
 

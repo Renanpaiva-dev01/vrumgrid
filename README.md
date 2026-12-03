@@ -17,6 +17,22 @@ detalhes, adesivo e número).
 > Ainda **não houve revisão visual feita por uma pessoa num aparelho real**. Detalhes em
 > [Resultado real da verificação](#resultado-real-da-verificação).
 
+### Novidades (dezembro/2026)
+
+- **Visual metálico:** carros com pintura metálica, cromados e vidro com reflexo; tabuleiro em
+  chapa anodizada com moldura cromada e parafusos; botões e placas com metal escovado.
+- **Fases sem fim:** não há mais lista fixa de fases. Cada fase é gerada na hora a partir de uma
+  semente do jogador (`core/.../endless`), sempre com solução única, ficando maior e mais difícil
+  aos poucos. A fase seguinte é gerada em segundo plano enquanto você joga.
+- **Marcação das casas:** em Configurações, escolha *Automática* (o carrinho faz um drift em volta
+  do carro estacionado, marca as vizinhas e varre a linha/coluna inteira ao passar pela casa ao
+  lado; depois marca o resto do bairro) ou *Manual*. A coreografia fica em `core/.../game/DriftPlan.kt`.
+- **Mais fluidez:** o toque simples marca o X na hora; o fundo do tabuleiro e os carros são
+  pré-renderizados em imagens e reaproveitados a cada quadro.
+- **Tela de carregamento:** prepara dados, fases e gráficos antes do menu.
+- **Prévias sem Android:** `cd tools/ui-typecheck && ../../gradlew renderPreviews` gera PNGs da
+  tela de jogo em `build/previews/` usando o Compose para desktop.
+
 ---
 
 ## Como compilar e executar

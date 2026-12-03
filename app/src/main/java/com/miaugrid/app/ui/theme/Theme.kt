@@ -124,7 +124,8 @@ private val LightBoard = BoardColors(
 )
 
 private val DarkBoard = LightBoard.copy(
-    regions = RegionPalette.map { it.copy(alpha = 0.85f) },
+    // Opacas (com alpha, as emendas entre células do mesmo bairro apareceriam).
+    regions = RegionPalette.map { androidx.compose.ui.graphics.lerp(it, Color(0xFF14151E), 0.15f) },
     street = Road.AsphaltDeep,
 )
 

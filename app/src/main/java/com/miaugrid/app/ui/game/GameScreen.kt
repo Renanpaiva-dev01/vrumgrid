@@ -88,6 +88,8 @@ import com.miaugrid.app.ui.components.drawCar
 import com.miaugrid.app.ui.components.formatDuration
 import com.miaugrid.app.ui.components.pressScale
 import com.miaugrid.app.ui.theme.LocalBoardColors
+import com.miaugrid.app.ui.theme.Metal
+import com.miaugrid.app.ui.theme.metalSurface
 import com.miaugrid.app.ui.theme.Road
 import com.miaugrid.core.game.GameState
 import com.miaugrid.core.game.GameStatus
@@ -188,6 +190,9 @@ fun GameScreen(
             .background(Brush.verticalGradient(listOf(bg, MaterialTheme.colorScheme.surfaceVariant)))
             .safeDrawingPadding(),
     ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+        ) {
         when {
             ui.loading -> LoadingState("Aquecendo o motor…")
             ui.error != null -> ErrorState(ui.error) { Button(onClick = onExit) { Text("Voltar") } }
@@ -208,7 +213,9 @@ fun GameScreen(
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         GameBoard(
                             puzzle = ui.puzzle,
-                            game = game,
+                            cats = game.cats,
+                            marks = game.marks,
+                            fixedCats = game.fixedCats,
                             blocked = ui.blocked,
                             selected = ui.selected,
                             settings = ui.settings,
@@ -236,6 +243,7 @@ fun GameScreen(
                 }
             }
         }
+        }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         overlays()
     }
@@ -251,7 +259,7 @@ private fun GameHeader(ui: GameUiState, game: GameState, onPause: () -> Unit) {
             modifier = Modifier
                 .testTag("pause")
                 .pressScale(interaction)
-                .background(Road.Asphalt, CircleShape),
+                .metalSurface(CircleShape),
         ) {
             Icon(Icons.Filled.Pause, contentDescription = "Pausar e configurações", tint = Color.White)
         }
@@ -267,7 +275,7 @@ private fun GameHeader(ui: GameUiState, game: GameState, onPause: () -> Unit) {
                     color = Road.TaxiYellow,
                     modifier = Modifier
                         .padding(top = 2.dp)
-                        .background(Road.AsphaltDeep, RoundedCornerShape(6.dp))
+                        .background(Metal.GunmetalDeep, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                         .testTag("timer"),
                 )
@@ -314,14 +322,13 @@ private fun RulesStrip() {
 private fun RuleCard(label: String, modifier: Modifier, icon: DrawScope.() -> Unit) {
     Column(
         modifier
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-            .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .metalSurface(RoundedCornerShape(14.dp), chrome = true)
             .padding(6.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Regra: $label" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(Modifier.size(34.dp), onDraw = icon)
-        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Road.AsphaltDeep, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -415,7 +422,7 @@ private fun ToolSelector(tool: Tool, look: CarLook, onSelectTool: (Tool) -> Unit
         Modifier
             .width(width)
             .height(48.dp)
-            .background(Road.Asphalt, RoundedCornerShape(24.dp))
+            .metalSurface(RoundedCornerShape(24.dp))
             .padding(4.dp),
     ) {
         Box(
@@ -423,7 +430,7 @@ private fun ToolSelector(tool: Tool, look: CarLook, onSelectTool: (Tool) -> Unit
                 .padding(start = (width - 8.dp) / 2 * offset)
                 .width((width - 8.dp) / 2)
                 .fillMaxHeight()
-                .background(Road.TaxiYellow, RoundedCornerShape(20.dp)),
+                .metalSurface(RoundedCornerShape(20.dp), base = Road.TaxiYellow, bevel = 1.dp),
         )
         Row(Modifier.fillMaxSize()) {
             ToolHalf("Marcar X", tool == Tool.MARK, "tool_mark", Modifier.weight(1f), { onSelectTool(Tool.MARK) }) {
@@ -490,9 +497,9 @@ private fun ControlButton(label: String, tag: String, color: Color, enabled: Boo
         Box(
             Modifier
                 .size(56.dp)
-                .background(Road.AsphaltDeep, CircleShape)
+                .metalSurface(CircleShape, chrome = true)
                 .padding(4.dp)
-                .background(color, CircleShape),
+                .metalSurface(CircleShape, base = color, bevel = 1.dp),
             contentAlignment = Alignment.Center,
         ) { icon() }
         Spacer(Modifier.height(4.dp))

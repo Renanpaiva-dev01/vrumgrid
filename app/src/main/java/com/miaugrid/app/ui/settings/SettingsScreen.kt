@@ -70,15 +70,34 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onOpenGarag
                 viewModel.update { it.copy(controlMode = ControlMode.TOOL_SELECT) }
             }
 
-            Section("Carrinho")
-            ToggleRow("Carrinho marca os X sozinho ao estacionar", "auto_mark", settings.autoMarkWithCar) { v -> viewModel.update { it.copy(autoMarkWithCar = v) } }
+            Section("Marcação das casas")
+            ChoiceRow("Automática: o carrinho marca as casas sozinho", "mark_auto", settings.autoMarkWithCar) {
+                viewModel.update { it.copy(autoMarkWithCar = true) }
+            }
+            ChoiceRow("Manual: eu marco os X", "mark_manual", !settings.autoMarkWithCar) {
+                viewModel.update { it.copy(autoMarkWithCar = false) }
+            }
+            Text(
+                if (settings.autoMarkWithCar) {
+                    "Ao acertar a vaga, o carrinho faz um drift em volta do carro e marca as casas vizinhas. " +
+                        "Quando passa pela casa ao lado (ou acima/abaixo), a linha (ou coluna) inteira é marcada; " +
+                        "depois, o resto do bairro."
+                } else {
+                    "Nenhuma casa é marcada sozinha: toque para marcar X ou arraste para marcar várias."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+            )
             if (settings.autoMarkWithCar) {
                 CarSpeed.entries.forEach { speed ->
-                    ChoiceRow("Velocidade: ${speed.label()}", "speed_${speed.name.lowercase()}", settings.carSpeed == speed) {
+                    ChoiceRow("Velocidade do drift: ${speed.label()}", "speed_${speed.name.lowercase()}", settings.carSpeed == speed) {
                         viewModel.update { it.copy(carSpeed = speed) }
                     }
                 }
             }
+
+            Section("Carrinho")
             OutlinedButton(onClick = onOpenGarage, modifier = Modifier.padding(top = 4.dp).testTag("settings_garage")) {
                 CarIcon(LocalCarLook.current, Modifier.size(24.dp), rotation = 90f)
                 Text("Abrir garagem", Modifier.padding(start = 8.dp))

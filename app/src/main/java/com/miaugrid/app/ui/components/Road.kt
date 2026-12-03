@@ -45,6 +45,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.miaugrid.app.ui.theme.Road
+import com.miaugrid.app.ui.theme.metalSurface
 import com.miaugrid.core.settings.CarStyle
 import kotlin.math.PI
 import kotlin.math.cos
@@ -89,7 +90,7 @@ fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier {
 fun RoadSign(title: String, subtitle: String, modifier: Modifier = Modifier, color: Color = Road.SignGreen) {
     Column(
         modifier
-            .background(color, RoundedCornerShape(10.dp))
+            .metalSurface(RoundedCornerShape(10.dp), base = color)
             .border(2.dp, Color.White, RoundedCornerShape(10.dp))
             .padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
