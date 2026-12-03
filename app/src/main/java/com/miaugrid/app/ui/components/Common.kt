@@ -27,7 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.miaugrid.core.model.Difficulty
 import java.util.Locale
+
+fun Difficulty.label(): String = when (this) {
+    Difficulty.EASY -> "Fácil"
+    Difficulty.MEDIUM -> "Médio"
+    Difficulty.HARD -> "Difícil"
+    Difficulty.EXPERT -> "Especialista"
+}
 
 /** Tela padrão com barra superior e botão voltar. */
 @OptIn(ExperimentalMaterial3Api::class)

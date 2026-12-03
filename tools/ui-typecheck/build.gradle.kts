@@ -33,3 +33,21 @@ dependencies {
     testImplementation("org.jetbrains.compose.ui:ui-test-junit4-desktop:1.8.2")
     testImplementation("junit:junit:4.13.2")
 }
+
+// Prévia visual (opcional): renderiza telas do jogo em PNG com o Compose para desktop,
+// sem Android. Uso: ../../gradlew renderPreviews  (imagens em build/previews/)
+val preview: SourceSet by sourceSets.creating {
+    kotlin.srcDir("preview")
+    compileClasspath += sourceSets["main"].output + sourceSets["main"].compileClasspath
+    runtimeClasspath += output + compileClasspath
+}
+dependencies {
+    "previewImplementation"("org.jetbrains.skiko:skiko-awt-runtime-linux-x64:0.9.4.2")
+    // Cópias JetBrains (Maven Central) das bibliotecas androidx excluídas acima.
+    "previewImplementation"("org.jetbrains.compose.collection-internal:collection-desktop:1.6.0-beta02") { isTransitive = false }
+}
+tasks.register<JavaExec>("renderPreviews") {
+    classpath = preview.runtimeClasspath
+    mainClass.set("PreviewKt")
+    args(layout.buildDirectory.dir("previews").get().asFile.absolutePath)
+}

@@ -56,13 +56,17 @@ import com.miaugrid.app.ui.components.CarIcon
 import com.miaugrid.app.ui.components.DrivingRoad
 import com.miaugrid.app.ui.components.LocalCarLook
 import com.miaugrid.app.ui.components.pressScale
+import com.miaugrid.app.ui.components.formatDuration
+import com.miaugrid.app.ui.theme.Metal
 import com.miaugrid.app.ui.theme.Road
+import com.miaugrid.app.ui.theme.metalSurface
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    onPlayLevel: (String) -> Unit,
-    onOpenLevels: () -> Unit,
+    onPlayLevel: (Int) -> Unit,
     onOpenDaily: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -81,8 +85,10 @@ fun HomeScreen(
             Column(Modifier.widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "VrumGrid",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        brush = Brush.verticalGradient(Metal.paintColors(Road.RacingOrange)),
+                        shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 5f), 8f),
+                    ),
                     modifier = Modifier.testTag("home_title"),
                 )
                 Text(
@@ -95,20 +101,19 @@ fun HomeScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Staggered(0) {
-                    val level = ui.continueLevel
                     PlayButton(
                         label = when {
-                            level == null -> "Carregando…"
-                            ui.continueIsResume -> "Continuar fase ${level.number}"
-                            else -> "Jogar fase ${level.number}"
+                            ui.loading -> "Carregando…"
+                            ui.continueIsResume -> "Continuar fase ${ui.level}"
+                            else -> "Jogar fase ${ui.level}"
                         },
-                        enabled = level != null,
-                        onClick = { level?.let { onPlayLevel(it.id) } },
+                        enabled = !ui.loading,
+                        onClick = { if (!ui.loading) onPlayLevel(ui.level) },
                     )
                 }
-                if (ui.total > 0) {
+                if (!ui.loading) {
                     Spacer(Modifier.height(10.dp))
-                    MileageBar(ui.completed, ui.total)
+                    Odometer(ui)
                 }
                 Spacer(Modifier.height(16.dp))
 
@@ -118,36 +123,19 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
                 Staggered(2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MenuTile("Fases", Icons.Filled.GridView, Road.SignBlue, "open_levels", Modifier.weight(1f), onOpenLevels)
-                        MenuTile("Desafio diário", Icons.Filled.DateRange, Road.RacingOrange, "open_daily", Modifier.weight(1f), onOpenDaily)
+                        MenuTile("Desafio diário", Icons.Filled.DateRange, Road.SignBlue, "open_daily", Modifier.weight(1f), onOpenDaily)
+                        MenuTile("Estatísticas", Icons.Filled.BarChart, Road.SignGreen, "open_stats", Modifier.weight(1f), onOpenStats)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Staggered(3) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MenuTile("Estatísticas", Icons.Filled.BarChart, Road.SignGreen, "open_stats", Modifier.weight(1f), onOpenStats)
-                        MenuTile("Configurações", Icons.Filled.Settings, Road.Asphalt, "open_settings", Modifier.weight(1f), onOpenSettings)
-                    }
+                    MenuTile("Configurações", Icons.Filled.Settings, Metal.GunmetalLight, "open_settings", Modifier.fillMaxWidth(), onOpenSettings, compact = true)
                 }
 
                 ui.warnings.forEach {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
-                Spacer(Modifier.height(20.dp))
-                // Modos planejados: apenas informativos, sem botões que pareçam iniciar partidas.
-                Card(
-                    Modifier.fillMaxWidth().testTag("planned_modes"),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Em obras", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Modo infinito, desafios cronometrados e eventos especiais ainda não estão disponíveis.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
             }
         }
     }
@@ -171,8 +159,7 @@ private fun PlayButton(label: String, enabled: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .height(64.dp)
             .pressScale(interaction)
-            .clip(RoundedCornerShape(32.dp))
-            .background(Brush.horizontalGradient(listOf(Road.RacingOrange, Color(0xFFE0461F))))
+            .metalSurface(RoundedCornerShape(32.dp), base = Road.RacingOrange, bevel = 2.dp)
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.6f)
             .padding(horizontal = 20.dp)
@@ -186,15 +173,36 @@ private fun PlayButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Fases concluídas como um hodômetro: barra de asfalto com a faixa amarela crescendo. */
+/** Hodômetro do modo infinito: fases vencidas, próxima cidade e recorde do tamanho. */
 @Composable
-private fun MileageBar(completed: Int, total: Int) {
-    val fraction by animateFloatAsState(completed.toFloat() / total, spring(stiffness = 60f), label = "mileage")
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(Road.Asphalt)) {
-            Box(Modifier.fillMaxWidth(fraction).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Road.TaxiYellow))
+private fun Odometer(ui: HomeUiState) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .metalSurface(RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .testTag("odometer"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Dígitos de hodômetro: caixinhas escuras com número claro.
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            ui.completed.toString().padStart(4, '0').forEach { d ->
+                Text(
+                    d.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    modifier = Modifier
+                        .background(Metal.GunmetalDeep, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp),
+                )
+            }
         }
-        Text("$completed de $total fases concluídas", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("fases vencidas · fases sem fim", style = MaterialTheme.typography.labelMedium, color = Color.White)
+            val best = ui.bestTimeForSize?.let { " · recorde ${formatDuration(it)}" } ?: ""
+            Text("Próxima cidade: ${ui.boardSize}x${ui.boardSize}$best", style = MaterialTheme.typography.bodySmall, color = Road.TaxiYellow)
+        }
     }
 }
 
@@ -205,9 +213,8 @@ private fun GarageCard(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .pressScale(interaction)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Road.Asphalt)
-            .border(2.dp, Road.TaxiYellow, RoundedCornerShape(20.dp))
+            .metalSurface(RoundedCornerShape(20.dp), bevel = 2.dp)
+            .border(2.dp, Road.TaxiYellow.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(14.dp)
             .testTag("open_garage"),
@@ -223,20 +230,27 @@ private fun GarageCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun MenuTile(label: String, icon: ImageVector, color: Color, tag: String, modifier: Modifier, onClick: () -> Unit) {
+private fun MenuTile(label: String, icon: ImageVector, color: Color, tag: String, modifier: Modifier, onClick: () -> Unit, compact: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier
-            .height(96.dp)
+            .height(if (compact) 64.dp else 96.dp)
             .pressScale(interaction)
-            .clip(RoundedCornerShape(20.dp))
-            .background(color)
+            .metalSurface(RoundedCornerShape(20.dp), base = color)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(14.dp)
             .testTag(tag),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = if (compact) Arrangement.Center else Arrangement.SpaceBetween,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        if (compact) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.size(10.dp))
+                Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+            }
+        } else {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        }
     }
 }

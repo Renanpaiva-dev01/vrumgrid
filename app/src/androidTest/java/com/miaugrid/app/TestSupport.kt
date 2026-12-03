@@ -9,7 +9,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.miaugrid.core.daily.DailyData
 import com.miaugrid.core.game.GameModeId
-import com.miaugrid.core.levels.LevelRepository
+import com.miaugrid.core.endless.EndlessLevels
 import com.miaugrid.core.model.Position
 import com.miaugrid.core.model.Puzzle
 import com.miaugrid.core.progress.ProgressData
@@ -26,7 +26,7 @@ class ResetPlayerDataRule(private val settings: UserSettings = UserSettings()) :
         val data = app.container.playerData
         runBlocking {
             data.load()
-            data.updateProgress { ProgressData() }
+            data.updateProgress { ProgressData(endlessLevel = 1, endlessSeed = Levels.TEST_SEED) }
             data.updateStats { PlayerStats() }
             data.updateDaily { DailyData() }
             data.updateSettings { settings }
@@ -35,9 +35,10 @@ class ResetPlayerDataRule(private val settings: UserSettings = UserSettings()) :
     }
 }
 
+/** Fases infinitas com semente fixa, para os testes saberem a solução. */
 object Levels {
-    val repo: LevelRepository by lazy { LevelRepository.loadCampaign() }
-    fun puzzle(number: Int): Puzzle = repo.puzzle(repo.levels[number - 1].id)!!
+    const val TEST_SEED = 0x7E57L
+    fun puzzle(number: Int): Puzzle = EndlessLevels.puzzle(TEST_SEED, number)
     fun wrongCells(puzzle: Puzzle): List<Position> =
         puzzle.layout.allPositions().filter { it !in puzzle.solution }
 }

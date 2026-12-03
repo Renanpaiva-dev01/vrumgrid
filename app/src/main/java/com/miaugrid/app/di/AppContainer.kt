@@ -12,7 +12,8 @@ import com.miaugrid.app.telemetry.LogcatAnalytics
 import com.miaugrid.core.ads.AdService
 import com.miaugrid.core.ads.InterstitialPolicy
 import com.miaugrid.core.daily.DailyChallenges
-import com.miaugrid.core.levels.LevelRepository
+import com.miaugrid.core.endless.EndlessProvider
+import com.miaugrid.core.progress.ProgressRules
 import com.miaugrid.core.persistence.PlayerDataRepository
 import com.miaugrid.core.persistence.VersionedStorage
 import com.miaugrid.core.recovery.RecoveryCoordinator
@@ -20,7 +21,6 @@ import com.miaugrid.core.telemetry.AnalyticsEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,8 +37,8 @@ class AppContainer(application: Application) {
 
     val analytics = LogcatAnalytics()
 
-    /** Carregado fora da thread principal; as telas aguardam com `await()`. */
-    val levels = applicationScope.async(Dispatchers.Default) { LevelRepository.loadCampaign() }
+    /** Fases infinitas, geradas em segundo plano e preparadas com antecedência. */
+    val endless = EndlessProvider(applicationScope)
 
     val playerData = PlayerDataRepository(
         VersionedStorage(DataStoreKeyValueStore(application)) { key, message ->
@@ -75,6 +75,10 @@ class AppContainer(application: Application) {
             .onEach { soundPlayer.enabled = it }
             .launchIn(applicationScope)
     }
+
+    /** Semente do modo infinito (criada na primeira vez; mantida entre partidas). */
+    suspend fun endlessSeed(): Long =
+        playerData.updateProgress { ProgressRules.ensureEndless(it) { kotlin.random.Random.nextLong() } }.endlessSeed
 
     /** Chamado pela Activity depois da verificação de consentimento. */
     fun onConsentResolved(canRequestAds: Boolean) {

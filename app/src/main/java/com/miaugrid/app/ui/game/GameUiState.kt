@@ -1,6 +1,7 @@
 package com.miaugrid.app.ui.game
 
 import com.miaugrid.core.game.GameModeConfig
+import com.miaugrid.core.game.DriftPlan
 import com.miaugrid.core.game.GameState
 import com.miaugrid.core.hints.Hint
 import com.miaugrid.core.model.Position
@@ -37,8 +38,11 @@ data class Feedback(val id: Long, val position: Position, val conflicts: Set<Pos
 
 data class PlacementPulse(val id: Long, val position: Position)
 
-/** Trajeto do carrinho: sai de [start] e passa por [route], deixando um X em cada célula. */
-data class DriveAnimation(val id: Long, val start: Position, val route: List<Position>, val millisPerCell: Int)
+/**
+ * Drift do carrinho em volta do carro recém-estacionado. Cada X aparece no instante
+ * indicado pelo [plan] (vizinhas no drift, depois linha/coluna varridas, depois o bairro).
+ */
+data class DriveAnimation(val id: Long, val plan: DriftPlan)
 
 data class HintDisplay(
     val hint: Hint,

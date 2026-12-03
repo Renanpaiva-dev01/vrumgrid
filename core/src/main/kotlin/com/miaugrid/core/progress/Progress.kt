@@ -15,10 +15,36 @@ data class ProgressData(
     val completed: Map<String, LevelRecord> = emptyMap(),
     /** Fase da campanha em andamento (para "Continuar"). */
     val lastPlayedLevelId: String? = null,
+    /** Fase infinita atual (a próxima a jogar). 0 = modo infinito ainda não iniciado. */
+    val endlessLevel: Int = 0,
+    /** Semente do jogador: define a sequência (aleatória) das fases infinitas. */
+    val endlessSeed: Long = 0,
+    /** Melhor tempo por tamanho de tabuleiro, no modo infinito. */
+    val bestTimeBySize: Map<Int, Long> = emptyMap(),
 )
 
 /** Regras de progressão e desbloqueio da campanha. */
 object ProgressRules {
+
+    /**
+     * Garante que o modo infinito tem semente e fase. Quem já tinha fases concluídas na
+     * campanha antiga continua a partir da fase seguinte.
+     */
+    fun ensureEndless(progress: ProgressData, newSeed: () -> Long): ProgressData {
+        if (progress.endlessSeed != 0L && progress.endlessLevel >= 1) return progress
+        var seed = progress.endlessSeed
+        while (seed == 0L) seed = newSeed()
+        return progress.copy(endlessSeed = seed, endlessLevel = maxOf(progress.endlessLevel, progress.completed.size + 1, 1))
+    }
+
+    /** Vitória numa fase infinita: libera a seguinte e guarda o recorde do tamanho. */
+    fun recordEndlessWin(progress: ProgressData, level: Int, size: Int, timeMillis: Long): ProgressData {
+        val best = progress.bestTimeBySize[size]
+        return progress.copy(
+            endlessLevel = maxOf(progress.endlessLevel, level + 1),
+            bestTimeBySize = progress.bestTimeBySize + (size to if (best == null) timeMillis else minOf(best, timeMillis)),
+        )
+    }
 
     fun isCompleted(progress: ProgressData, levelId: String): Boolean = levelId in progress.completed
 

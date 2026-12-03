@@ -37,11 +37,9 @@ import com.miaugrid.app.ui.garage.GarageViewModel
 import com.miaugrid.app.ui.game.GameViewModel
 import com.miaugrid.app.ui.home.HomeScreen
 import com.miaugrid.app.ui.home.HomeViewModel
-import com.miaugrid.app.ui.levels.LevelSelectScreen
-import com.miaugrid.app.ui.levels.LevelSelectViewModel
 import com.miaugrid.app.ui.settings.SettingsScreen
 import com.miaugrid.app.ui.settings.SettingsViewModel
-import com.miaugrid.app.ui.splash.SplashScreen
+import com.miaugrid.app.ui.splash.LoadingScreen
 import com.miaugrid.app.ui.stats.StatsScreen
 import com.miaugrid.app.ui.stats.StatsViewModel
 import com.miaugrid.core.game.GameModeId
@@ -49,7 +47,6 @@ import com.miaugrid.core.game.GameModeId
 object Routes {
     const val SPLASH = "splash"
     const val HOME = "home"
-    const val LEVELS = "levels"
     const val SETTINGS = "settings"
     const val STATS = "stats"
     const val DAILY = "daily"
@@ -114,8 +111,9 @@ private fun AppNavGraph(navController: NavHostController) {
         },
     ) {
         composable(Routes.SPLASH, exitTransition = { fadeOut(tween(TRANSITION_MS)) }) {
-            // Chamado uma única vez; navegação direta para não ficar presa se o app for minimizado.
-            SplashScreen(onFinished = {
+            // Tela de carregamento: prepara dados, fases e gráficos. Chamado uma única vez;
+            // navegação direta para não ficar presa se o app for minimizado.
+            LoadingScreen(onFinished = {
                 navController.navigate(Routes.HOME) { popUpTo(Routes.SPLASH) { inclusive = true } }
             })
         }
@@ -123,20 +121,11 @@ private fun AppNavGraph(navController: NavHostController) {
             val vm = appViewModel { c, _ -> HomeViewModel(c) }
             HomeScreen(
                 viewModel = vm,
-                onPlayLevel = { id -> navController.navigateSafely(Routes.game(GameModeId.CLASSIC, id)) },
-                onOpenLevels = { navController.navigateSafely(Routes.LEVELS) },
+                onPlayLevel = { level -> navController.navigateSafely(Routes.game(GameModeId.CLASSIC, level.toString())) },
                 onOpenDaily = { navController.navigateSafely(Routes.DAILY) },
                 onOpenStats = { navController.navigateSafely(Routes.STATS) },
                 onOpenSettings = { navController.navigateSafely(Routes.SETTINGS) },
                 onOpenGarage = { navController.navigateSafely(Routes.GARAGE) },
-            )
-        }
-        composable(Routes.LEVELS) {
-            val vm = appViewModel { c, _ -> LevelSelectViewModel(c) }
-            LevelSelectScreen(
-                viewModel = vm,
-                onBack = { navController.popSafely() },
-                onPlay = { id -> navController.navigateSafely(Routes.game(GameModeId.CLASSIC, id)) },
             )
         }
         composable(
